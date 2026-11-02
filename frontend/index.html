@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iniciar sesión · SamEva Services</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="login-page">
+  <div class="login-hero" role="img" aria-label="Fachada del taller SamEva Services con recepción y área de servicio">
+    <div class="login-hero-caption">
+      <span class="eyebrow">Servicios de mantenimiento · Jalisco</span>
+      <p>Recepción, diagnóstico y entrega de cada vehículo, en un solo lugar.</p>
+    </div>
+  </div>
+
+  <main class="login-panel">
+    <div class="login-box">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span class="brand-name">services <strong>SamEva</strong></span>
+      </div>
+
+      <h1>Bienvenido de nuevo</h1>
+      <p class="lead">Inicia sesión para gestionar clientes, vehículos y servicios.</p>
+
+      <div id="error" class="alert" role="alert" hidden></div>
+
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="email">Correo electrónico</label>
+          <input id="email" type="email" autocomplete="username" placeholder="nombre@correo.com" required autofocus>
+        </div>
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <div class="input-group">
+            <input id="password" type="password" autocomplete="current-password" required>
+            <button type="button" id="toggle-pass" class="input-addon" aria-label="Mostrar contraseña">Mostrar</button>
+          </div>
+        </div>
+        <button class="btn btn-block" type="submit" id="submit">Entrar</button>
+      </form>
+
+      <p class="login-foot">Acceso exclusivo para personal autorizado.</p>
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/login.js"></script>
+</body>
+</html>

@@ -1,2 +1,27 @@
+# Dependencias
 node_modules/
+
+# Variables de entorno (secretos). Solo se versiona la plantilla .env.example
 .env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Archivos locales de Claude Code
+CLAUDE.md
+.claude/
+
+# Editor / sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporales y cobertura
+tmp/
+*.tmp
+coverage/
