@@ -109,11 +109,12 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .sidebar { background: var(--steel); color: #fff; padding: 1.5rem 1rem; display: flex; flex-direction: column; gap: 2rem; position: sticky; top: 0; height: 100vh; }
 .nav { display: flex; flex-direction: column; gap: .25rem; }
 .tab {
-  font: inherit; font-weight: 500; display: flex; align-items: center; gap: .75rem; padding: .7rem .85rem; border: 0; border-radius: 9px;
+  font: inherit; text-decoration: none; font-weight: 500; display: flex; align-items: center; gap: .75rem; padding: .7rem .85rem; border: 0; border-radius: 9px;
   background: none; color: #b9c2cd; cursor: pointer; text-align: left; border-left: 3px solid transparent; transition: background .15s, color .15s;
 }
 .tab:hover { background: rgba(255, 255, 255, .07); color: #fff; }
-.tab[aria-selected="true"] { background: rgba(255, 255, 255, .12); color: #fff; border-left-color: var(--accent); }
+.tab[hidden] { display: none; }
+.tab[aria-current="page"] { background: rgba(255, 255, 255, .12); color: #fff; border-left-color: var(--accent); }
 
 .user-box { margin-top: auto; display: flex; align-items: center; gap: .7rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, .12); }
 .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; flex: none; }
@@ -187,13 +188,19 @@ td.mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, Consola
   .login-hero-caption p { font-size: 1.15rem; }
   .login-panel { padding: 2rem 1.25rem 3rem; align-items: start; }
 
-  .app-layout { grid-template-columns: 1fr; }
+  .app-layout { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; padding: .75rem 1rem; }
   .nav { flex-direction: row; order: 3; width: 100%; overflow-x: auto; }
   .tab { border-left: 0; border-bottom: 3px solid transparent; padding: .55rem .8rem; }
-  .tab[aria-selected="true"] { border-bottom-color: var(--accent); }
+  .tab[aria-current="page"] { border-bottom-color: var(--accent); }
   .user-box { margin: 0 0 0 auto; padding: 0; border: 0; }
   .user-meta { display: none; }
   .main { padding: 1.25rem 1rem 3rem; }
   .page-head h1 { font-size: 1.6rem; }
 }
+
+/* Paginación y ayuda de formularios */
+.pager { display: flex; gap: .8rem; align-items: center; justify-content: flex-end; padding: .8rem 1.15rem; font-size: .85rem; color: var(--muted); }
+.pager:empty { display: none; }
+.field .hint { color: var(--muted); font-size: .8rem; }
+.field > .btn-sm { align-self: flex-start; }

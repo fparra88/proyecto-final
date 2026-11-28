@@ -13,6 +13,11 @@ module.exports = {
     return rows[0];
   },
 
+  async listar() {
+    const { rows } = await pool.query(`SELECT ${PUBLICOS} FROM usuarios ORDER BY id`);
+    return rows;
+  },
+
   async crear({ nombre, email, passwordHash, rol }) {
     const { rows } = await pool.query(
       `INSERT INTO usuarios (nombre, email, password_hash, rol) VALUES ($1, $2, $3, $4) RETURNING ${PUBLICOS}`,

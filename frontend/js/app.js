@@ -1,7 +1,7 @@
 if (!Sesion.token()) location.replace('index.html');
 
-const usuario = Sesion.usuario();
-const esAdmin = usuario?.rol === 'admin';
+let usuario = Sesion.usuario();
+let esAdmin = usuario?.rol === 'admin';
 
 // Flujo de estados (espejo de TRANSICIONES en models/servicio.js; el servidor valida de todos modos).
 const TRANSICIONES = {
@@ -17,7 +17,8 @@ const ETIQUETA = {
   listo: 'Listo', entregado: 'Entregado', cancelado: 'Cancelado',
 };
 
-const estado = { vista: 'servicios', datos: [], clientes: [], vehiculos: [] };
+const TAM_PAGINA = 10;
+const estado = { vista: 'servicios', datos: [], clientes: [], vehiculos: [], pagina: 1 };
 
 // ---------- Utilidades DOM ----------
 // Crea elementos con textContent (nunca innerHTML) para evitar XSS con datos del servidor.
@@ -91,8 +92,24 @@ function formulario(campos, valores, alGuardar) {
       input = h('input', { id, name: c.name, type: c.type || 'text', min: c.min, max: c.max });
     }
     if (valores[c.name] != null) input.value = valores[c.name];
+    const extra = [];
+    if (c.boton) {
+      const hint = h('small', { class: 'hint' });
+      const btn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: async () => {
+        err.hidden = true;
+        hint.textContent = '';
+        btn.disabled = true;
+        try {
+          hint.textContent = await c.boton.alClick(form) || '';
+        } catch (ex) {
+          err.textContent = ex.message;
+          err.hidden = false;
+        } finally { btn.disabled = false; }
+      } }, c.boton.texto);
+      extra.push(btn, hint);
+    }
     grid.append(h('div', { class: 'field', style: c.full ? 'grid-column: 1 / -1' : null },
-      h('label', { for: id }, c.label + (c.required ? ' *' : '')), input));
+      h('label', { for: id }, c.label + (c.required ? ' *' : '')), input, extra));
   }
 
   const guardar = h('button', { class: 'btn', type: 'submit' }, 'Guardar');
@@ -126,6 +143,19 @@ function formulario(campos, valores, alGuardar) {
   return form;
 }
 
+// Consulta la API externa (NHTSA vPIC, vía backend) y rellena marca, modelo y año.
+async function decodificarVin(form) {
+  const vin = form.elements.vin.value.trim().toUpperCase();
+  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error('Ingresa un VIN de 17 caracteres (sin I, O, Q)');
+  const d = await api(`/vin/${vin}`);
+  form.elements.vin.value = vin;
+  form.elements.marca.value = d.marca;
+  form.elements.modelo.value = d.modelo;
+  if (d.anio) form.elements.anio.value = d.anio;
+  const info = [d.carroceria, d.combustible, d.cilindros && `${d.cilindros} cilindros`, d.pais_origen].filter(Boolean).join(' · ');
+  return `Datos obtenidos de NHTSA${info ? ': ' + info : ''}${d.advertencia ? ` (aviso: ${d.advertencia})` : ''}`;
+}
+
 // ---------- Definición de vistas ----------
 const nombreCliente = (id) => estado.clientes.find((c) => c.id === id)?.nombre ?? `#${id}`;
 
@@ -148,12 +178,25 @@ const VISTAS = {
       { name: 'cliente_id', label: 'Cliente', type: 'select', int: true, required: true, full: true,
         options: estado.clientes.map((c) => ({ value: c.id, label: c.nombre })) },
       { name: 'placa', label: 'Placa', required: true },
-      { name: 'vin', label: 'VIN (17 caracteres)' },
+      { name: 'vin', label: 'VIN (17 caracteres)', full: true,
+        boton: { texto: 'Autocompletar con VIN', alClick: decodificarVin } },
       { name: 'marca', label: 'Marca', required: true },
       { name: 'modelo', label: 'Modelo', required: true },
       { name: 'anio', label: 'Año', type: 'number', required: true },
       { name: 'color', label: 'Color' },
       { name: 'kilometraje', label: 'Kilometraje', type: 'number', min: 0 },
+    ],
+  },
+  usuarios: {
+    titulo: 'Usuarios', subtitulo: 'Acceso al sistema (solo administrador)', nuevo: 'Nuevo usuario', ruta: '/auth/usuarios', rutaCrear: '/auth/register',
+    singular: 'usuario', soloCrear: true, soloAdmin: true,
+    columnas: [['Nombre', (r) => r.nombre], ['Email', (r) => r.email], ['Rol', (r) => r.rol], ['Alta', (r) => fecha(r.created_at)]],
+    campos: () => [
+      { name: 'nombre', label: 'Nombre', required: true },
+      { name: 'email', label: 'Email', type: 'email', required: true },
+      { name: 'password', label: 'Contraseña (mín. 8 caracteres)', type: 'password', required: true },
+      { name: 'rol', label: 'Rol', type: 'select', required: true,
+        options: [{ value: 'recepcionista', label: 'Recepcionista' }, { value: 'admin', label: 'Administrador' }] },
     ],
   },
   servicios: {
@@ -180,7 +223,7 @@ async function cargar() {
     // Clientes y vehículos se necesitan para resolver nombres y llenar selects.
     const [datos, clientes, vehiculos] = await Promise.all([
       api(ruta),
-      estado.vista === 'clientes' ? null : api('/clientes'),
+      ['clientes', 'usuarios'].includes(estado.vista) ? null : api('/clientes'),
       estado.vista === 'servicios' ? api('/vehiculos') : null,
     ]);
     estado.datos = datos;
@@ -218,12 +261,27 @@ function render() {
   document.getElementById('conteo').textContent = `${filas.length} de ${estado.datos.length} registros`;
   renderStats();
 
+  const paginas = Math.max(1, Math.ceil(filas.length / TAM_PAGINA));
+  estado.pagina = Math.min(estado.pagina, paginas);
+  const visibles = filas.slice((estado.pagina - 1) * TAM_PAGINA, estado.pagina * TAM_PAGINA);
+  renderPager(paginas);
+
   const tabla = document.getElementById('tabla');
   tabla.replaceChildren(
-    h('thead', {}, h('tr', {}, v.columnas.map(([t]) => h('th', {}, t)), h('th', {}, 'Acciones'))),
-    h('tbody', {}, filas.length
-      ? filas.map((r) => h('tr', {}, v.columnas.map(([, fn]) => h('td', {}, fn(r))), accionesDe(r)))
+    h('thead', {}, h('tr', {}, v.columnas.map(([t]) => h('th', {}, t)), v.soloCrear ? null : h('th', {}, 'Acciones'))),
+    h('tbody', {}, visibles.length
+      ? visibles.map((r) => h('tr', {}, v.columnas.map(([, fn]) => h('td', {}, fn(r))), v.soloCrear ? null : accionesDe(r)))
       : h('tr', {}, h('td', { class: 'empty', colspan: v.columnas.length + 1 }, 'Sin registros'))));
+}
+
+function renderPager(paginas) {
+  const ir = (p) => () => { estado.pagina = p; render(); };
+  document.getElementById('pager').replaceChildren(
+    ...(paginas > 1 ? [
+      h('button', { class: 'btn btn-secondary btn-sm', disabled: estado.pagina === 1, onclick: ir(estado.pagina - 1) }, '← Anterior'),
+      h('span', {}, `Página ${estado.pagina} de ${paginas}`),
+      h('button', { class: 'btn btn-secondary btn-sm', disabled: estado.pagina === paginas, onclick: ir(estado.pagina + 1) }, 'Siguiente →'),
+    ] : []));
 }
 
 function renderStats() {
@@ -247,7 +305,7 @@ function editar(r) {
   const esNuevo = !r;
   abrirModal(esNuevo ? v.nuevo : `Editar ${v.singular}`,
     formulario(v.campos(!esNuevo), r || {}, async (datos) => {
-      await api(esNuevo ? v.ruta : `${v.ruta}/${r.id}`, { method: esNuevo ? 'POST' : 'PUT', body: datos });
+      await api(esNuevo ? (v.rutaCrear || v.ruta) : `${v.ruta}/${r.id}`, { method: esNuevo ? 'POST' : 'PUT', body: datos });
       toast(esNuevo ? 'Registro creado' : 'Registro actualizado', 'ok');
       await cargar();
     }));
@@ -298,26 +356,58 @@ const filtroEstado = document.getElementById('filtro-estado');
 filtroEstado.append(h('option', { value: '' }, 'Todos los estados'),
   Object.entries(ETIQUETA).map(([k, t]) => h('option', { value: k }, t)));
 
-function cambiarVista(nombre) {
+// ---------- Router (hash): #/servicios, #/vehiculos, #/clientes, #/usuarios ----------
+function mostrarVista(nombre) {
   estado.vista = nombre;
   const v = VISTAS[nombre];
-  document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', t.dataset.vista === nombre));
+  document.querySelectorAll('.tab').forEach((t) => {
+    if (t.dataset.vista === nombre) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+  });
+  document.title = `${v.titulo} · SamEva Services`;
   document.getElementById('titulo').textContent = v.titulo;
   document.getElementById('subtitulo').textContent = v.subtitulo;
   document.getElementById('nuevo').textContent = `+ ${v.nuevo}`;
   document.getElementById('buscar').value = '';
   filtroEstado.hidden = nombre !== 'servicios';
   filtroEstado.value = '';
+  estado.pagina = 1;
   cargar();
 }
 
-document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => cambiarVista(t.dataset.vista)));
-document.getElementById('buscar').addEventListener('input', render);
-filtroEstado.addEventListener('change', render);
+function enrutar() {
+  const nombre = location.hash.replace(/^#\//, '');
+  const v = VISTAS[nombre];
+  if (!v) { location.replace('#/servicios'); return; }
+  // Guarda de rol: el servidor también lo impone (403); esto evita mostrar una vista vacía.
+  if (v.soloAdmin && !esAdmin) {
+    toast('No tienes permisos para esa sección', 'error');
+    location.replace('#/servicios');
+    return;
+  }
+  mostrarVista(nombre);
+}
+
+const pintarUsuario = () => {
+  document.getElementById('user-name').textContent = usuario?.nombre ?? '';
+  document.getElementById('user-rol').textContent = usuario?.rol ?? '';
+  document.getElementById('user-avatar').textContent = (usuario?.nombre ?? '?').trim().charAt(0).toUpperCase();
+  document.querySelectorAll('[data-solo-admin]').forEach((el) => { el.hidden = !esAdmin; });
+};
+
+window.addEventListener('hashchange', enrutar);
+document.getElementById('buscar').addEventListener('input', () => { estado.pagina = 1; render(); });
+filtroEstado.addEventListener('change', () => { estado.pagina = 1; render(); });
 document.getElementById('nuevo').addEventListener('click', () => editar(null));
 document.getElementById('logout').addEventListener('click', Sesion.cerrar);
-document.getElementById('user-name').textContent = usuario?.nombre ?? '';
-document.getElementById('user-rol').textContent = usuario?.rol ?? '';
-document.getElementById('user-avatar').textContent = (usuario?.nombre ?? '?').trim().charAt(0).toUpperCase();
+pintarUsuario();
 
-cambiarVista('servicios');
+// Valida el token contra el servidor (puede haber expirado o cambiado el rol) y arranca el router.
+api('/auth/me')
+  .then((u) => {
+    usuario = { id: u.id, nombre: u.nombre, email: u.email, rol: u.rol };
+    esAdmin = u.rol === 'admin';
+    Sesion.guardar(Sesion.token(), usuario);
+    pintarUsuario();
+    enrutar();
+  })
+  .catch((e) => toast(e.message, 'error'));

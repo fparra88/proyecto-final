@@ -1,0 +1,35 @@
+# Prueba local del monolito con su base de datos:
+#   1) crea un archivo .env junto a este (ver variables abajo)  2) docker compose up --build
+# En EasyPanel NO se usa este archivo: se crean un servicio Postgres y una App con el Dockerfile.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD}
+      POSTGRES_DB: agencia_vehiculos
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d agencia_vehiculos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://postgres:${DB_PASSWORD}@db:5432/agencia_vehiculos
+      DB_SSL: "false"
+      JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@agencia.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?define ADMIN_PASSWORD}
+
+volumes:
+  pgdata:

@@ -28,6 +28,7 @@ router.post(
   ctrl.register,
 );
 
+router.get('/usuarios', auth, requireRole('admin'), ctrl.listar);
 router.get('/me', auth, ctrl.me);
 
 module.exports = router;
